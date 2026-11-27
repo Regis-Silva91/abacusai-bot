@@ -31,6 +31,8 @@ jobs:
       - name: Install workspace
         run: pnpm install --no-frozen-lockfile
       - name: Build Abacus agent and workspace dependencies
+        env:
+          ABACUS_BUILD_COMMIT: ${{ github.sha }}
         run: pnpm --filter @abacus-ai/agent... build
       - name: Run integration security tests
         run: pnpm --filter abacusai-chatgpt-mcp test
