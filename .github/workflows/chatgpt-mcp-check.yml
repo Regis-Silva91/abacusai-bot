@@ -34,7 +34,10 @@ jobs:
         run: pnpm install --no-frozen-lockfile
       - name: Build Abacus agent and workspace dependencies
         run: pnpm --filter @abacus-ai/agent... build
+      - name: Run integration security tests
+        run: pnpm --filter abacusai-chatgpt-mcp test
       - name: Check integration JavaScript syntax
         run: |
           node --check services/chatgpt-mcp/src/index.js
           node --check services/chatgpt-mcp/src/agent-runtime.js
+          node --check services/chatgpt-mcp/src/security.js
