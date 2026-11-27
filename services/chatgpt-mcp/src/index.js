@@ -27,8 +27,10 @@ const pool = new Pool({
   idleTimeoutMillis: 30_000
 });
 
+await pool.query("CREATE SCHEMA IF NOT EXISTS chatgpt_private");
+await pool.query("REVOKE ALL ON SCHEMA chatgpt_private FROM PUBLIC");
 await pool.query(`
-  CREATE TABLE IF NOT EXISTS chatgpt_memory (
+  CREATE TABLE IF NOT EXISTS chatgpt_private.chatgpt_memory (
     id BIGSERIAL PRIMARY KEY,
     user_id TEXT NOT NULL,
     category TEXT NOT NULL DEFAULT 'general',
@@ -36,7 +38,8 @@ await pool.query(`
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   )
 `);
-await pool.query("CREATE INDEX IF NOT EXISTS chatgpt_memory_user_created_idx ON chatgpt_memory (user_id, created_at DESC)");
+await pool.query("ALTER TABLE chatgpt_private.chatgpt_memory ENABLE ROW LEVEL SECURITY");
+await pool.query("CREATE INDEX IF NOT EXISTS chatgpt_memory_user_created_idx ON chatgpt_private.chatgpt_memory (user_id, created_at DESC)");
 
 function json(res, status, value) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -126,7 +129,7 @@ function makeMcpServer() {
         const limit = Math.min(20, Math.max(1, Number(args.limit || 10)));
         if (!query) return textResult("Informe um termo para pesquisar.");
         const result = await pool.query(
-          "SELECT id, category, content, created_at FROM chatgpt_memory WHERE user_id = $1 AND content ILIKE $2 ORDER BY created_at DESC LIMIT $3",
+          "SELECT id, category, content, created_at FROM chatgpt_private.chatgpt_memory WHERE user_id = $1 AND content ILIKE $2 ORDER BY created_at DESC LIMIT $3",
           [USER_ID, `%${query}%`, limit]
         );
         return textResult(JSON.stringify(result.rows));
@@ -139,7 +142,7 @@ function makeMcpServer() {
           return textResult("O conteúdo está vazio ou ultrapassa o limite permitido.");
         }
         const result = await pool.query(
-          "INSERT INTO chatgpt_memory (user_id, category, content) VALUES ($1, $2, $3) RETURNING id, category, content, created_at",
+          "INSERT INTO chatgpt_private.chatgpt_memory (user_id, category, content) VALUES ($1, $2, $3) RETURNING id, category, content, created_at",
           [USER_ID, category, content]
         );
         return textResult(JSON.stringify(result.rows[0]));
