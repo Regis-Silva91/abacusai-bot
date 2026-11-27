@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { Pool } from "pg";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import { agentStorageStatus, closeAgentRuntime, runAgentReadOnly } from "./agent-runtime.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema
@@ -69,6 +70,16 @@ function makeMcpServer() {
         inputSchema: { type: "object", properties: {}, additionalProperties: false }
       },
       {
+        name: "agent_run",
+        description: "Run the AbacusAI Bot agent in read-only Plan mode. It can analyze, research, and plan, but cannot modify files or execute shell commands through this gateway.",
+        inputSchema: {
+          type: "object",
+          properties: { prompt: { type: "string", minLength: 1, maxLength: 12000 } },
+          required: ["prompt"],
+          additionalProperties: false
+        }
+      },
+      {
         name: "memory_search",
         description: "Search durable notes saved for this ChatGPT integration.",
         inputSchema: {
@@ -105,9 +116,18 @@ function makeMcpServer() {
         return textResult(JSON.stringify({
           gateway: "online",
           persistent_memory: "connected",
-          agent_execution: "not_connected_yet",
+          agent_execution: "runtime_adapter_added_read_only",
+          agent_storage: agentStorageStatus(),
+          model_provider_configured: ["OPENAI_API_KEY","ANTHROPIC_API_KEY","OPENROUTER_API_KEY","GEMINI_API_KEY","DEEPSEEK_API_KEY","GROQ_API_KEY","CEREBRAS_API_KEY"].some(key => Boolean(process.env[key])),
           project_data: "isolated"
         }));
+      }
+
+      if (name === "agent_run") {
+        const prompt = String(args.prompt || "").trim();
+        if (!prompt) return textResult("Escreva a tarefa para o agente.");
+        const answer = await runAgentReadOnly(prompt);
+        return textResult(answer);
       }
 
       if (name === "memory_search") {
@@ -181,7 +201,7 @@ const httpServer = createServer(async (req, res) => {
   }
 });
 
-httpServer.requestTimeout = 30_000;
+httpServer.requestTimeout = 300_000;
 httpServer.headersTimeout = 15_000;
 httpServer.listen(PORT, "0.0.0.0", () => {
   console.log(`[gateway] listening on ${PORT}`);
@@ -189,6 +209,7 @@ httpServer.listen(PORT, "0.0.0.0", () => {
 
 async function shutdown() {
   httpServer.close();
+  await closeAgentRuntime();
   await pool.end();
 }
 process.once("SIGTERM", shutdown);
