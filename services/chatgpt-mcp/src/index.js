@@ -161,11 +161,10 @@ const httpServer = createServer(async (req, res) => {
   }
   if (!authorized(req)) return json(res, 401, { error: "Unauthorized" });
 
-  let bytes = 0;
-  req.on("data", chunk => {
-    bytes += chunk.length;
-    if (bytes > MAX_BODY_BYTES) req.destroy();
-  });
+  const declaredLength = Number(req.headers["content-length"] || 0);
+  if (declaredLength > MAX_BODY_BYTES) {
+    return json(res, 413, { error: "Request body too large" });
+  }
 
   const mcp = makeMcpServer();
   const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
