@@ -20,7 +20,7 @@ if (!DATABASE_URL) throw new Error("DATABASE_URL is required; use a dedicated da
 
 const pool = new Pool({
   connectionString: DATABASE_URL,
-  ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false },
+  ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: true },
   max: 5,
   connectionTimeoutMillis: 10_000,
   idleTimeoutMillis: 30_000
