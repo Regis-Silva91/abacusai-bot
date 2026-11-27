@@ -1,9 +1,9 @@
 import { createServer } from "node:http";
-import { timingSafeEqual } from "node:crypto";
 import { Pool } from "pg";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { agentStorageStatus, closeAgentRuntime, runAgentReadOnly } from "./agent-runtime.js";
+import { isAccessTokenConfigured, isAuthorized } from "./security.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema
@@ -16,7 +16,7 @@ const DATABASE_URL = process.env.DATABASE_URL || "";
 const MAX_BODY_BYTES = 1_000_000;
 const MAX_MEMORY_CHARS = 12_000;
 
-if (ACCESS_TOKEN.length < 32) throw new Error("MCP_ACCESS_TOKEN must contain at least 32 characters.");
+if (!isAccessTokenConfigured(ACCESS_TOKEN)) throw new Error("MCP_ACCESS_TOKEN must contain at least 32 characters.");
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required; use a dedicated database for this integration.");
 
 const pool = new Pool({
@@ -37,15 +37,6 @@ await pool.query(`
   )
 `);
 await pool.query("CREATE INDEX IF NOT EXISTS chatgpt_memory_user_created_idx ON chatgpt_memory (user_id, created_at DESC)");
-
-function authorized(req) {
-  const header = req.headers.authorization || "";
-  const match = /^Bearer (.+)$/.exec(header);
-  if (!match) return false;
-  const supplied = Buffer.from(match[1]);
-  const expected = Buffer.from(ACCESS_TOKEN);
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
-}
 
 function json(res, status, value) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -179,7 +170,7 @@ const httpServer = createServer(async (req, res) => {
     res.setHeader("Allow", "POST");
     return json(res, 405, { error: "Method not allowed" });
   }
-  if (!authorized(req)) return json(res, 401, { error: "Unauthorized" });
+  if (!isAuthorized(req, ACCESS_TOKEN)) return json(res, 401, { error: "Unauthorized" });
 
   const declaredLength = Number(req.headers["content-length"] || 0);
   if (declaredLength > MAX_BODY_BYTES) {
