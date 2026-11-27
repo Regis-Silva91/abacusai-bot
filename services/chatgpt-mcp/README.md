@@ -7,7 +7,7 @@ This service is an isolated integration layer. It does not move, import, or modi
 - Authenticated MCP endpoint at `POST /mcp` using a bearer token.
 - Health endpoint at `GET /health`.
 - `agent_run`: invokes the Abacus agent runtime in **Plan mode (read-only)**. It can analyze and plan, but it cannot modify files or run shell commands through this gateway.
-- Persistent memory tools backed by a dedicated PostgreSQL database:
+- Persistent memory tools backed by a dedicated PostgreSQL database, in a non-exposed `chatgpt_private` schema with RLS enabled:
   - `integration_status`
   - `memory_search`
   - `memory_save`
@@ -27,6 +27,7 @@ This is a foundation, not a completed deployment. The gateway must be built, sup
 | `AGENT_STORAGE_PERSISTENT` | No | Set to `true` only when the directory is on a persistent volume |
 | `AGENT_MODEL` | No | Optional provider/model reference |
 | `AGENT_TURN_TIMEOUT_MS` | No | Agent turn timeout; defaults to 180000 |
+| `PGSSLMODE` | No | Set to `disable` only for a trusted local database without TLS; TLS verification is on by default |
 | `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, etc. | One required | Key for a model provider supported by the agent |
 
 The Abacus.AI hosted provider is intentionally disabled. ChatGPT's consumer subscription is not an API key and cannot be used as the Abacus agent's model-provider credential. ChatGPT connects to this gateway as an MCP client; the agent runtime uses its separately configured model provider.
@@ -52,6 +53,6 @@ For a hosted deployment, use the repository root as the build context. The start
 - The agent is deliberately fixed to Plan mode: no arbitrary file edits or shell execution through `agent_run`.
 - Host services and the Abacus.AI hosted account are disabled in this adapter.
 - The memory namespace is fixed by server configuration, not supplied by callers.
-- SQL uses parameterized queries.
+- Memory tables live in a non-exposed schema with RLS enabled; SQL uses parameterized queries.
 - No arbitrary shell, filesystem, or account-connector tools are exposed directly by the MCP gateway.
 - Do not expose this gateway publicly until a strong token, dedicated database, model-provider key, and persistent storage are configured.
