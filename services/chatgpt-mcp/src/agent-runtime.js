@@ -11,6 +11,7 @@ const timeoutMs = Math.min(300_000, Math.max(30_000, Number(process.env.AGENT_TU
 let session;
 let startPromise;
 let turnQueue = Promise.resolve();
+let activeTurn = null;
 
 export function agentStorageStatus() {
   return {
@@ -33,7 +34,7 @@ async function getSession() {
         mode: "PLAN",
         hostServices: false,
         ...(process.env.AGENT_MODEL ? { model: process.env.AGENT_MODEL } : {}),
-        emit: () => {}
+        emit: event => activeTurn?.(event)
       });
       await instance.start();
       session = instance;
@@ -54,7 +55,7 @@ export async function runAgentReadOnly(prompt) {
     const instance = await getSession();
     let finalReply;
     let streamed = "";
-    const listener = event => {
+    activeTurn = event => {
       if (event?.type !== "event" || !event.event) return;
       if (event.event.type === "text_delta" && typeof event.event.content === "string") {
         streamed += event.event.content;
@@ -62,23 +63,26 @@ export async function runAgentReadOnly(prompt) {
       if (event.event.type === "turn_reply") finalReply = event.event;
     };
 
-    // Attach only for this turn; session.send emits the canonical final turn_reply.
-    const originalEmit = instance.options?.emit;
-    if (typeof originalEmit === "function") {
-      // SessionOptions are private; the supported callback was installed at construction.
-      // The runtime uses a per-turn event tap below instead of changing session internals.
+    let timer;
+    try {
+      await Promise.race([
+        instance.send(text),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("A execução ultrapassou o limite de tempo.")), timeoutMs);
+        })
+      ]);
+    } catch (error) {
+      if (String(error?.message || error).includes("limite de tempo")) {
+        await instance.stop().catch(() => {});
+      }
+      throw error;
+    } finally {
+      if (timer) clearTimeout(timer);
+      activeTurn = null;
     }
 
-    const result = await Promise.race([
-      (async () => {
-        await instance.send(text);
-        return finalReply;
-      })(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error("A execução ultrapassou o limite de tempo.")), timeoutMs))
-    ]);
-
-    const answer = result?.text || streamed;
-    if (result?.failed) throw new Error(answer || "O agente informou que a execução falhou.");
+    const answer = finalReply?.text || streamed;
+    if (finalReply?.failed) throw new Error(answer || "O agente informou que a execução falhou.");
     if (!answer) throw new Error("O agente terminou sem retornar texto. Verifique se há uma chave de modelo configurada.");
     return answer;
   };
