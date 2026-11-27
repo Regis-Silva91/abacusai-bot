@@ -15,6 +15,11 @@ This service is an isolated integration layer. It does not move, import, or modi
 
 This is a foundation, not a completed deployment. The gateway must be built, supplied with a model-provider key, connected to a persistent database and persistent disk, and tested end to end before it is considered ready.
 
+## Prepared configuration files
+
+- `sql/001_chatgpt_memory.sql`: idempotent database setup for the private memory schema. The server also creates the same schema automatically at startup.
+- `.env.example`: names and safe placeholders for the hosting environment; it contains no real secrets.
+
 ## Environment variables
 
 | Variable | Required | Purpose |
