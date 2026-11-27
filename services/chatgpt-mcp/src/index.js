@@ -1,0 +1,196 @@
+import { createServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
+import { Pool } from "pg";
+import { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
+import {
+  CallToolRequestSchema,
+  ListToolsRequestSchema
+} from "@modelcontextprotocol/sdk/types.js";
+
+const PORT = Number(process.env.PORT || 8080);
+const ACCESS_TOKEN = process.env.MCP_ACCESS_TOKEN || "";
+const USER_ID = process.env.MCP_USER_ID || "primary";
+const DATABASE_URL = process.env.DATABASE_URL || "";
+const MAX_BODY_BYTES = 1_000_000;
+const MAX_MEMORY_CHARS = 12_000;
+
+if (ACCESS_TOKEN.length < 32) throw new Error("MCP_ACCESS_TOKEN must contain at least 32 characters.");
+if (!DATABASE_URL) throw new Error("DATABASE_URL is required; use a dedicated database for this integration.");
+
+const pool = new Pool({
+  connectionString: DATABASE_URL,
+  ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: false },
+  max: 5,
+  connectionTimeoutMillis: 10_000,
+  idleTimeoutMillis: 30_000
+});
+
+await pool.query(`
+  CREATE TABLE IF NOT EXISTS chatgpt_memory (
+    id BIGSERIAL PRIMARY KEY,
+    user_id TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'general',
+    content TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )
+`);
+await pool.query("CREATE INDEX IF NOT EXISTS chatgpt_memory_user_created_idx ON chatgpt_memory (user_id, created_at DESC)");
+
+function authorized(req) {
+  const header = req.headers.authorization || "";
+  const match = /^Bearer (.+)$/.exec(header);
+  if (!match) return false;
+  const supplied = Buffer.from(match[1]);
+  const expected = Buffer.from(ACCESS_TOKEN);
+  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+}
+
+function json(res, status, value) {
+  res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
+  res.end(JSON.stringify(value));
+}
+
+function textResult(text) {
+  return { content: [{ type: "text", text }] };
+}
+
+function makeMcpServer() {
+  const server = new Server(
+    { name: "abacusai-bot-independent-gateway", version: "0.1.0" },
+    { capabilities: { tools: {} } }
+  );
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [
+      {
+        name: "integration_status",
+        description: "Check the independent gateway and persistent memory status.",
+        inputSchema: { type: "object", properties: {}, additionalProperties: false }
+      },
+      {
+        name: "memory_search",
+        description: "Search durable notes saved for this ChatGPT integration.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            query: { type: "string", minLength: 1, maxLength: 500 },
+            limit: { type: "integer", minimum: 1, maximum: 20 }
+          },
+          required: ["query"],
+          additionalProperties: false
+        }
+      },
+      {
+        name: "memory_save",
+        description: "Save a durable note for future conversations. Do not save secrets, passwords, or API keys.",
+        inputSchema: {
+          type: "object",
+          properties: {
+            content: { type: "string", minLength: 1, maxLength: MAX_MEMORY_CHARS },
+            category: { type: "string", minLength: 1, maxLength: 40 }
+          },
+          required: ["content"],
+          additionalProperties: false
+        }
+      }
+    ]
+  }));
+
+  server.setRequestHandler(CallToolRequestSchema, async (request) => {
+    const { name, arguments: args = {} } = request.params;
+    try {
+      if (name === "integration_status") {
+        await pool.query("SELECT 1");
+        return textResult(JSON.stringify({
+          gateway: "online",
+          persistent_memory: "connected",
+          agent_execution: "not_connected_yet",
+          project_data: "isolated"
+        }));
+      }
+
+      if (name === "memory_search") {
+        const query = String(args.query || "").trim();
+        const limit = Math.min(20, Math.max(1, Number(args.limit || 10)));
+        if (!query) return textResult("Informe um termo para pesquisar.");
+        const result = await pool.query(
+          "SELECT id, category, content, created_at FROM chatgpt_memory WHERE user_id = $1 AND content ILIKE $2 ORDER BY created_at DESC LIMIT $3",
+          [USER_ID, `%${query}%`, limit]
+        );
+        return textResult(JSON.stringify(result.rows));
+      }
+
+      if (name === "memory_save") {
+        const content = String(args.content || "").trim();
+        const category = String(args.category || "general").trim().slice(0, 40) || "general";
+        if (!content || content.length > MAX_MEMORY_CHARS) {
+          return textResult("O conteúdo está vazio ou ultrapassa o limite permitido.");
+        }
+        const result = await pool.query(
+          "INSERT INTO chatgpt_memory (user_id, category, content) VALUES ($1, $2, $3) RETURNING id, category, content, created_at",
+          [USER_ID, category, content]
+        );
+        return textResult(JSON.stringify(result.rows[0]));
+      }
+
+      return { isError: true, content: [{ type: "text", text: "Ferramenta não encontrada." }] };
+    } catch (error) {
+      console.error("[mcp] tool failed:", error);
+      return { isError: true, content: [{ type: "text", text: "A ferramenta falhou. Consulte os logs do servidor." }] };
+    }
+  });
+
+  return server;
+}
+
+const httpServer = createServer(async (req, res) => {
+  if (req.method === "GET" && req.url === "/health") {
+    try {
+      await pool.query("SELECT 1");
+      return json(res, 200, { status: "ok", service: "abacusai-bot-chatgpt-mcp" });
+    } catch {
+      return json(res, 503, { status: "degraded" });
+    }
+  }
+
+  if (req.url?.split("?")[0] !== "/mcp") return json(res, 404, { error: "Not found" });
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return json(res, 405, { error: "Method not allowed" });
+  }
+  if (!authorized(req)) return json(res, 401, { error: "Unauthorized" });
+
+  let bytes = 0;
+  req.on("data", chunk => {
+    bytes += chunk.length;
+    if (bytes > MAX_BODY_BYTES) req.destroy();
+  });
+
+  const mcp = makeMcpServer();
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined });
+  try {
+    await mcp.connect(transport);
+    await transport.handleRequest(req, res);
+  } catch (error) {
+    console.error("[mcp] request failed:", error);
+    if (!res.headersSent) json(res, 500, { error: "MCP request failed" });
+    else res.end();
+  } finally {
+    await transport.close().catch(() => {});
+    await mcp.close().catch(() => {});
+  }
+});
+
+httpServer.requestTimeout = 30_000;
+httpServer.headersTimeout = 15_000;
+httpServer.listen(PORT, "0.0.0.0", () => {
+  console.log(`[gateway] listening on ${PORT}`);
+});
+
+async function shutdown() {
+  httpServer.close();
+  await pool.end();
+}
+process.once("SIGTERM", shutdown);
+process.once("SIGINT", shutdown);
