@@ -1,0 +1,40 @@
+name: ChatGPT MCP integration checks
+
+on:
+  push:
+    branches:
+      - chatgpt-integration
+    paths:
+      - "services/chatgpt-mcp/**"
+      - "packages/agent/**"
+      - "packages/connectors/**"
+      - "packages/config/**"
+      - "pnpm-workspace.yaml"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/chatgpt-mcp-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 12.6.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install workspace
+        run: pnpm install --no-frozen-lockfile
+      - name: Build Abacus agent and workspace dependencies
+        run: pnpm --filter @abacus-ai/agent... build
+      - name: Check integration JavaScript syntax
+        run: |
+          node --check services/chatgpt-mcp/src/index.js
+          node --check services/chatgpt-mcp/src/agent-runtime.js
