@@ -112,7 +112,7 @@ function makeMcpServer() {
           persistent_memory: "connected",
           agent_execution: "runtime_adapter_added_read_only",
           agent_storage: agentStorageStatus(),
-          model_provider_configured: ["OPENAI_API_KEY","ANTHROPIC_API_KEY","OPENROUTER_API_KEY","GEMINI_API_KEY","DEEPSEEK_API_KEY","GROQ_API_KEY","CEREBRAS_API_KEY"].some(key => Boolean(process.env[key])),
+          model_provider_configured: ["OPENAI_API_KEY","ANTHROPIC_API_KEY","OPENROUTER_API_KEY","GEMINI_API_KEY","DEEPSEEK_API_KEY","BASETEN_API_KEY","CEREBRAS_API_KEY","FIREWORKS_API_KEY","GROQ_API_KEY","HF_TOKEN","MINIMAX_API_KEY","MISTRAL_API_KEY","MOONSHOT_API_KEY","NVIDIA_API_KEY","OPENCODE_API_KEY","AI_GATEWAY_API_KEY","XAI_API_KEY","ZAI_API_KEY"].some(key => Boolean(process.env[key])),
           project_data: "isolated"
         }));
       }
