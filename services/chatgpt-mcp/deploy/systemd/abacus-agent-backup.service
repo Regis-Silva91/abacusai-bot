@@ -1,0 +1,9 @@
+[Unit]
+Description=Back up AbacusAI agent data to Cloudflare R2
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/abacusai-mcp-backup.env
+ExecStart=/opt/abacusai-bot/services/chatgpt-mcp/scripts/backup-agent-data.sh
