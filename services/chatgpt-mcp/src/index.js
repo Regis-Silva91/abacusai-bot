@@ -163,13 +163,12 @@ const httpServer = createServer(async (req, res) => {
   if (req.method === "GET" && (pathname === "/health" || pathname === "/")) {
     try {
       await pool.query("SELECT 1");
-      if (process.env.AGENT_STORAGE_PERSISTENT !== "true") {
-        return json(res, 503, {
-          status: "not_ready",
-          reason: "Persistent AGENT_DATA_DIR storage has not been confirmed."
-        });
-      }
-      return json(res, 200, { status: "ok", service: "abacusai-bot-chatgpt-mcp" });
+      return json(res, 200, {
+        status: "ok",
+        service: "abacusai-bot-chatgpt-mcp",
+        persistent_memory: "connected",
+        agent_workspace: "ephemeral_on_free_host"
+      });
     } catch {
       return json(res, 503, { status: "degraded" });
     }
