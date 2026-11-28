@@ -103,7 +103,7 @@ async function loadDurableMemoryContext(prompt) {
   const words = (prompt.toLocaleLowerCase("pt-BR").match(/[a-zá-ú0-9_-]{4,}/g) || [])
     .filter(word => !MEMORY_STOP_WORDS.has(word));
   const terms = [...new Set([...quotedTerms, ...words])].slice(0, 12);
-  const patterns = terms.map(term => `%${term.replace(/[\\%_]/g, "\\async function getSession() {")}%`);
+  const patterns = terms.map(term => "%" + term.replace(/[\\%_]/g, "\\$&") + "%");
   if (patterns.length === 0) patterns.push("%");
 
   const result = await storagePool.query(
