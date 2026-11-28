@@ -74,7 +74,7 @@ AWS_ACCESS_KEY_ID=<R2-access-key-id>
 AWS_SECRET_ACCESS_KEY=<R2-secret-access-key>
 ```
 
-Copy the environment file to `/etc/abacusai-mcp-backup.env`, restrict it with `chmod 600`, then install the systemd service and timer from `deploy/systemd/`. Enable the timer with `systemctl enable --now abacus-agent-backup.timer`. Run a first backup manually with `systemctl start abacus-agent-backup.service` and verify the uploaded archive and checksum in the R2 dashboard.
+Clone this branch to `/opt/abacusai-bot` (or change the absolute script path in the service unit), copy the environment file to `/etc/abacusai-mcp-backup.env`, and restrict it with `chmod 600`. Install the units with `sudo cp services/chatgpt-mcp/deploy/systemd/abacus-agent-backup.* /etc/systemd/system/`, then run `sudo systemctl daemon-reload` and `sudo systemctl enable --now abacus-agent-backup.timer`. Run a first backup manually with `sudo systemctl start abacus-agent-backup.service` and verify the uploaded archive and checksum in the R2 dashboard.
 
 To restore, stop the gateway first, load the same environment file, and run:
 
