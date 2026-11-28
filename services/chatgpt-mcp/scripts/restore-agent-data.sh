@@ -24,7 +24,12 @@ trap cleanup EXIT
 
 aws s3 cp "s3://$R2_BUCKET/$KEY" "$ARCHIVE" --endpoint-url "$R2_ENDPOINT" --region auto
 aws s3 cp "s3://$R2_BUCKET/$KEY.sha256" "$ARCHIVE.sha256" --endpoint-url "$R2_ENDPOINT" --region auto
-(cd "$WORK_DIR" && sha256sum -c backup.tar.gz.sha256)
+EXPECTED_SHA="$(awk '{print $1}' "$ARCHIVE.sha256")"
+ACTUAL_SHA="$(sha256sum "$ARCHIVE" | awk '{print $1}')"
+if [[ -z "$EXPECTED_SHA" || "$EXPECTED_SHA" != "$ACTUAL_SHA" ]]; then
+  echo "Backup checksum validation failed." >&2
+  exit 1
+fi
 
 mkdir "$WORK_DIR/extracted"
 tar -xzf "$ARCHIVE" -C "$WORK_DIR/extracted" --no-same-owner
