@@ -41,3 +41,7 @@ jobs:
           node --check services/chatgpt-mcp/src/index.js
           node --check services/chatgpt-mcp/src/agent-runtime.js
           node --check services/chatgpt-mcp/src/security.js
+      - name: Check backup and restore shell scripts
+        run: |
+          bash -n services/chatgpt-mcp/scripts/backup-agent-data.sh
+          bash -n services/chatgpt-mcp/scripts/restore-agent-data.sh
