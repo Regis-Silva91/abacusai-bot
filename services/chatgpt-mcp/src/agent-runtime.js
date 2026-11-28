@@ -16,7 +16,9 @@ let activeTurn = null;
 export function agentStorageStatus() {
   return {
     data_directory: dataDir,
-    persistent_storage_configured: process.env.AGENT_STORAGE_PERSISTENT === "true"
+    persistent_storage_configured: false,
+    storage_mode: "ephemeral",
+    durable_memory: "postgresql_neon"
   };
 }
 
