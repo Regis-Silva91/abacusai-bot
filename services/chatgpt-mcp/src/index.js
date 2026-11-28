@@ -4,6 +4,7 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { agentStorageStatus, closeAgentRuntime, runAgentReadOnly } from "./agent-runtime.js";
 import { isAccessTokenConfigured, isAuthorized } from "./security.js";
+import { handleWebApp } from "./web-app.js";
 import {
   CallToolRequestSchema,
   ListToolsRequestSchema
@@ -160,6 +161,7 @@ function makeMcpServer() {
 
 const httpServer = createServer(async (req, res) => {
   const pathname = req.url?.split("?")[0];
+  if (await handleWebApp(req, res, { pool, accessToken: ACCESS_TOKEN })) return;
   if (req.method === "GET" && (pathname === "/health" || pathname === "/")) {
     try {
       await pool.query("SELECT 1");
