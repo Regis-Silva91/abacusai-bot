@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { Pool } from "pg";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
-import { agentStorageStatus, closeAgentRuntime, runAgentReadOnly } from "./agent-runtime.js";
+import { agentStorageStatus, closeAgentRuntime, configureAgentStorage, runAgentReadOnly } from "./agent-runtime.js";
 import { isAccessTokenConfigured, isAuthorized } from "./security.js";
 import { handleWebApp } from "./web-app.js";
 import {
@@ -30,6 +30,7 @@ const pool = new Pool({
 
 await pool.query("CREATE SCHEMA IF NOT EXISTS chatgpt_private");
 await pool.query("REVOKE ALL ON SCHEMA chatgpt_private FROM PUBLIC");
+await pool.query("REVOKE ALL ON SCHEMA chatgpt_private FROM PUBLIC");
 await pool.query(`
   CREATE TABLE IF NOT EXISTS chatgpt_private.chatgpt_memory (
     id BIGSERIAL PRIMARY KEY,
@@ -41,6 +42,10 @@ await pool.query(`
 `);
 await pool.query("ALTER TABLE chatgpt_private.chatgpt_memory ENABLE ROW LEVEL SECURITY");
 await pool.query("CREATE INDEX IF NOT EXISTS chatgpt_memory_user_created_idx ON chatgpt_private.chatgpt_memory (user_id, created_at DESC)");
+await pool.query("CREATE TABLE IF NOT EXISTS chatgpt_private.agent_workspace_snapshots (user_id TEXT PRIMARY KEY, snapshot JSONB NOT NULL DEFAULT '{}'::jsonb, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())");
+await pool.query("REVOKE ALL ON chatgpt_private.agent_workspace_snapshots FROM PUBLIC");
+await pool.query("ALTER TABLE chatgpt_private.agent_workspace_snapshots ENABLE ROW LEVEL SECURITY");
+configureAgentStorage(pool);
 
 function json(res, status, value) {
   res.writeHead(status, { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" });
@@ -169,7 +174,7 @@ const httpServer = createServer(async (req, res) => {
         status: "ok",
         service: "abacusai-bot-chatgpt-mcp",
         persistent_memory: "connected",
-        agent_workspace: "ephemeral_on_free_host"
+        agent_workspace: agentStorageStatus().storage_mode
       });
     } catch {
       return json(res, 503, { status: "degraded" });
