@@ -6,4 +6,4 @@ After=network-online.target
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/abacusai-mcp-backup.env
-ExecStart=/opt/abacusai-bot/services/chatgpt-mcp/scripts/backup-agent-data.sh
+ExecStart=/usr/bin/bash /opt/abacusai-bot/services/chatgpt-mcp/scripts/backup-agent-data.sh
