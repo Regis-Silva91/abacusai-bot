@@ -30,7 +30,6 @@ const pool = new Pool({
 
 await pool.query("CREATE SCHEMA IF NOT EXISTS chatgpt_private");
 await pool.query("REVOKE ALL ON SCHEMA chatgpt_private FROM PUBLIC");
-await pool.query("REVOKE ALL ON SCHEMA chatgpt_private FROM PUBLIC");
 await pool.query(`
   CREATE TABLE IF NOT EXISTS chatgpt_private.chatgpt_memory (
     id BIGSERIAL PRIMARY KEY,
