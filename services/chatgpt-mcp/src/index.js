@@ -159,7 +159,8 @@ function makeMcpServer() {
 }
 
 const httpServer = createServer(async (req, res) => {
-  if (req.method === "GET" && req.url === "/health") {
+  const pathname = req.url?.split("?")[0];
+  if (req.method === "GET" && (pathname === "/health" || pathname === "/")) {
     try {
       await pool.query("SELECT 1");
       if (process.env.AGENT_STORAGE_PERSISTENT !== "true") {
@@ -174,7 +175,7 @@ const httpServer = createServer(async (req, res) => {
     }
   }
 
-  if (req.url?.split("?")[0] !== "/mcp") return json(res, 404, { error: "Not found" });
+  if (pathname !== "/mcp") return json(res, 404, { error: "Not found" });
   if (req.method !== "POST") {
     res.setHeader("Allow", "POST");
     return json(res, 405, { error: "Method not allowed" });
