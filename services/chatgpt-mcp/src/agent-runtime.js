@@ -1,5 +1,6 @@
 import { mkdir, readdir, readFile, writeFile, lstat } from "node:fs/promises";
 import path from "node:path";
+import { randomUUID } from "node:crypto";
 import { AbacusBotSession } from "@abacus-ai/agent";
 
 const dataDir = path.resolve(process.env.AGENT_DATA_DIR || path.join(process.cwd(), ".agent-data"));
@@ -162,6 +163,10 @@ export async function runAgentReadOnly(prompt) {
   const text = String(prompt || "").trim();
   if (!text || text.length > 12_000) throw new Error("Prompt vazio ou acima do limite de 12.000 caracteres.");
 
+  const callId = randomUUID();
+  const callStartedAt = Date.now();
+  const loggedModel = process.env.AGENT_MODEL || "gemini/gemini-3.5-flash-lite";
+
   const run = async () => {
     const memoryContext = await loadDurableMemoryContext(text);
     const agentPrompt = memoryContext
@@ -205,6 +210,10 @@ export async function runAgentReadOnly(prompt) {
   };
 
   const current = turnQueue.then(run, run);
+  current.then(
+    () => console.info("[agent-call] " + JSON.stringify({ event: "agent_call_completed", request_id: callId, provider: "gemini", model: loggedModel, status: "success", duration_ms: Date.now() - callStartedAt, completed_at: new Date().toISOString() })),
+    error => console.error("[agent-call] " + JSON.stringify({ event: "agent_call_completed", request_id: callId, provider: "gemini", model: loggedModel, status: "error", duration_ms: Date.now() - callStartedAt, completed_at: new Date().toISOString(), error: String(error?.message || error).slice(0, 300) }))
+  );
   turnQueue = current.then(() => undefined, () => undefined);
   return current;
 }
