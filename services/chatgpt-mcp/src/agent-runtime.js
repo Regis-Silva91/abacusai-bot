@@ -39,7 +39,7 @@ function isSensitiveSnapshotPath(relativePath) {
   if (parts.some(part => [".git", "node_modules", ".cache", ".ssh", ".aws", ".docker", "secrets"].includes(part))) return true;
   if (base === ".env" || (base.startsWith(".env.") && base !== ".env.example")) return true;
   if ([".npmrc", ".pypirc", ".netrc"].includes(base)) return true;
-  if (/^(credentials?(\.|$)|.*secret.*|.*token.*|id_rsa|id_ed25519|service-account.*\.json)$/.test(base)) return true;
+  if (/^(credentials?(\.|$)|.*secret.*|.*token.*|.*(api[-_]?key|access[-_]?key|private[-_]?key).*|id_rsa|id_ed25519|service-account.*\.json)$/.test(base)) return true;
   if (/\.(pem|key|p12|pfx|keystore|jks)$/.test(base)) return true;
   return false;
 }
