@@ -63,7 +63,7 @@ async function collectFiles(root, prefix, output, budget) {
     const info = await lstat(full);
     if (info.size > MAX_SNAPSHOT_FILE_BYTES || budget.bytes + info.size > MAX_SNAPSHOT_TOTAL_BYTES) continue;
     const data = await readFile(full);
-    output.push({ root: prefix.split(path.sep)[0], path: prefix.split(path.sep).slice(1).join("/").split(path.sep).join("/"), data: data.toString("base64") });
+    output.push({ root: prefix.split(path.sep)[0], path: relativePath.split(path.sep).slice(1).join("/").split(path.sep).join("/"), data: data.toString("base64") });
     budget.bytes += data.length;
   }
 }
