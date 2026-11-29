@@ -32,6 +32,17 @@ const MAX_SNAPSHOT_FILES = 500;
 const MAX_SNAPSHOT_FILE_BYTES = 2 * 1024 * 1024;
 const MAX_SNAPSHOT_TOTAL_BYTES = 8 * 1024 * 1024;
 
+function isSensitiveSnapshotPath(relativePath) {
+  const normalized = relativePath.split(path.sep).join("/").toLowerCase();
+  const parts = normalized.split("/");
+  const base = parts.at(-1) || "";
+  if (parts.some(part => [".git", "node_modules", ".cache", ".ssh", ".aws", "secrets"].includes(part))) return true;
+  if (base === ".env" || (base.startsWith(".env.") && base !== ".env.example")) return true;
+  if (/^(credentials?(\.|$)|.*secret.*|.*token.*|id_rsa|id_ed25519|service-account.*\.json)$/.test(base)) return true;
+  if (/\.(pem|key|p12|pfx|keystore|jks)$/.test(base)) return true;
+  return false;
+}
+
 async function collectFiles(root, prefix, output, budget) {
   let entries;
   try { entries = await readdir(root, { withFileTypes: true }); } catch (error) {
@@ -41,16 +52,18 @@ async function collectFiles(root, prefix, output, budget) {
   for (const entry of entries) {
     if (output.length >= MAX_SNAPSHOT_FILES) break;
     const full = path.join(root, entry.name);
+    const relativePath = path.join(prefix, entry.name);
+    if (isSensitiveSnapshotPath(relativePath)) continue;
     if (entry.isSymbolicLink()) continue;
     if (entry.isDirectory()) {
-      await collectFiles(full, path.join(prefix, entry.name), output, budget);
+      await collectFiles(full, relativePath, output, budget);
       continue;
     }
     if (!entry.isFile()) continue;
     const info = await lstat(full);
     if (info.size > MAX_SNAPSHOT_FILE_BYTES || budget.bytes + info.size > MAX_SNAPSHOT_TOTAL_BYTES) continue;
     const data = await readFile(full);
-    output.push({ root: prefix.split(path.sep)[0], path: path.join(prefix.split(path.sep).slice(1).join(path.sep), entry.name).split(path.sep).join("/"), data: data.toString("base64") });
+    output.push({ root: prefix.split(path.sep)[0], path: prefix.split(path.sep).slice(1).join("/").split(path.sep).join("/"), data: data.toString("base64") });
     budget.bytes += data.length;
   }
 }
@@ -205,7 +218,7 @@ export async function runAgentReadOnly(prompt) {
     const answer = finalReply?.text || streamed;
     if (finalReply?.failed) throw new Error(answer || "O agente informou que a execução falhou.");
     if (!answer) throw new Error("O agente terminou sem retornar texto. Verifique se há uma chave de modelo configurada.");
-    try { await persistWorkspace(); } catch (error) { console.error("[agent-storage] snapshot save failed:", error?.message || error); }
+    try { await persistWorkspace(); } catch { console.error("[agent-storage] snapshot save failed: database_error"); }
     return answer;
   };
 
