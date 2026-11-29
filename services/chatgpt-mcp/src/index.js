@@ -20,8 +20,19 @@ const MAX_MEMORY_CHARS = 12_000;
 if (!isAccessTokenConfigured(ACCESS_TOKEN)) throw new Error("MCP_ACCESS_TOKEN must contain at least 32 characters.");
 if (!DATABASE_URL) throw new Error("DATABASE_URL is required; use a dedicated database for this integration.");
 
+function secureDatabaseUrl(raw) {
+  if (process.env.PGSSLMODE === "disable") return raw;
+  try {
+    const url = new URL(raw);
+    url.searchParams.set("sslmode", "verify-full");
+    return url.toString();
+  } catch {
+    return raw;
+  }
+}
+
 const pool = new Pool({
-  connectionString: DATABASE_URL,
+  connectionString: secureDatabaseUrl(DATABASE_URL),
   ssl: process.env.PGSSLMODE === "disable" ? false : { rejectUnauthorized: true },
   max: 5,
   connectionTimeoutMillis: 10_000,
@@ -155,7 +166,7 @@ function makeMcpServer() {
 
       return { isError: true, content: [{ type: "text", text: "Ferramenta não encontrada." }] };
     } catch (error) {
-      console.error("[mcp] tool failed:", error);
+      console.error("[mcp] tool failed: operation_error");
       return { isError: true, content: [{ type: "text", text: "A ferramenta falhou. Consulte os logs do servidor." }] };
     }
   });
@@ -198,7 +209,7 @@ const httpServer = createServer(async (req, res) => {
     await mcp.connect(transport);
     await transport.handleRequest(req, res);
   } catch (error) {
-    console.error("[mcp] request failed:", error);
+    console.error("[mcp] request failed: transport_error");
     if (!res.headersSent) json(res, 500, { error: "MCP request failed" });
     else res.end();
   } finally {
