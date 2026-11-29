@@ -36,8 +36,9 @@ function isSensitiveSnapshotPath(relativePath) {
   const normalized = relativePath.split(path.sep).join("/").toLowerCase();
   const parts = normalized.split("/");
   const base = parts.at(-1) || "";
-  if (parts.some(part => [".git", "node_modules", ".cache", ".ssh", ".aws", "secrets"].includes(part))) return true;
+  if (parts.some(part => [".git", "node_modules", ".cache", ".ssh", ".aws", ".docker", "secrets"].includes(part))) return true;
   if (base === ".env" || (base.startsWith(".env.") && base !== ".env.example")) return true;
+  if ([".npmrc", ".pypirc", ".netrc"].includes(base)) return true;
   if (/^(credentials?(\.|$)|.*secret.*|.*token.*|id_rsa|id_ed25519|service-account.*\.json)$/.test(base)) return true;
   if (/\.(pem|key|p12|pfx|keystore|jks)$/.test(base)) return true;
   return false;
@@ -75,15 +76,22 @@ async function restoreWorkspace() {
   );
   const files = result.rows[0]?.snapshot?.files;
   if (!Array.isArray(files)) return;
+  let restoredCount = 0;
+  let restoredBytes = 0;
   for (const item of files) {
-    if (!item || !["workspace", "home"].includes(item.root) || typeof item.path !== "string" || typeof item.data !== "string") continue;
+    if (restoredCount >= MAX_SNAPSHOT_FILES || !item || !["workspace", "home"].includes(item.root) || typeof item.path !== "string" || typeof item.data !== "string") continue;
+    if (isSensitiveSnapshotPath(`${item.root}/${item.path}`) || item.data.length > Math.ceil(MAX_SNAPSHOT_FILE_BYTES / 3) * 4) continue;
     const parts = item.path.split("/");
     if (parts.some(part => !part || part === "." || part === "..")) continue;
     const root = item.root === "workspace" ? workspace : home;
     const target = path.resolve(root, ...parts);
     if (!target.startsWith(root + path.sep)) continue;
+    const decoded = Buffer.from(item.data, "base64");
+    if (decoded.length > MAX_SNAPSHOT_FILE_BYTES || restoredBytes + decoded.length > MAX_SNAPSHOT_TOTAL_BYTES) continue;
     await mkdir(path.dirname(target), { recursive: true });
-    await writeFile(target, Buffer.from(item.data, "base64"));
+    await writeFile(target, decoded);
+    restoredCount += 1;
+    restoredBytes += decoded.length;
   }
 }
 
