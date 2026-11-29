@@ -194,7 +194,7 @@ export async function runAgentReadOnly(prompt) {
     } finally {
       if (timer) clearTimeout(timer);
       activeTurn = null;
-      await instance.dispose().catch(() => {});
+      await Promise.resolve(instance.dispose()).catch(() => {});
     }
 
     const answer = finalReply?.text || streamed;
