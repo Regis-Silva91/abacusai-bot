@@ -9,8 +9,6 @@ const home = path.join(dataDir, "abacus-home");
 const timeoutMs = Math.min(300_000, Math.max(30_000, Number(process.env.AGENT_TURN_TIMEOUT_MS || 180_000)));
 
 let storagePool;
-let session;
-let startPromise;
 let turnQueue = Promise.resolve();
 let activeTurn = null;
 
@@ -142,32 +140,22 @@ async function loadDurableMemoryContext(prompt) {
   ].join("\n");
 }
 
-async function getSession() {
-  if (session) return session;
-  if (!startPromise) {
-    startPromise = (async () => {
-      await mkdir(workspace, { recursive: true });
-      await mkdir(home, { recursive: true });
-      await restoreWorkspace();
-      process.env.ABACUSAI_BOT_HOME = home;
-      // Do not use Abacus.AI's hosted account, billing, or model endpoint.
-      delete process.env.ABACUS_API_KEY;
-      const instance = new AbacusBotSession({
-        cwd: workspace,
-        mode: "PLAN",
-        hostServices: false,
-        ...(process.env.AGENT_MODEL ? { model: process.env.AGENT_MODEL } : {}),
-        emit: event => activeTurn?.(event)
-      });
-      await instance.start();
-      session = instance;
-      return instance;
-    })().catch(error => {
-      startPromise = undefined;
-      throw error;
-    });
-  }
-  return startPromise;
+async function createFreshSession() {
+  await mkdir(workspace, { recursive: true });
+  await mkdir(home, { recursive: true });
+  await restoreWorkspace();
+  process.env.ABACUSAI_BOT_HOME = home;
+  // Do not use Abacus.AI's hosted account, billing, or model endpoint.
+  delete process.env.ABACUS_API_KEY;
+  const instance = new AbacusBotSession({
+    cwd: workspace,
+    mode: "PLAN",
+    hostServices: false,
+    ...(process.env.AGENT_MODEL ? { model: process.env.AGENT_MODEL } : {}),
+    emit: event => activeTurn?.(event)
+  });
+  await instance.start();
+  return instance;
 }
 
 export async function runAgentReadOnly(prompt) {
@@ -179,7 +167,7 @@ export async function runAgentReadOnly(prompt) {
     const agentPrompt = memoryContext
       ? `${memoryContext}\n\n[PEDIDO DO USUÁRIO]\n${text}`
       : text;
-    const instance = await getSession();
+    const instance = await createFreshSession();
     let finalReply;
     let streamed = "";
     activeTurn = event => {
@@ -206,6 +194,7 @@ export async function runAgentReadOnly(prompt) {
     } finally {
       if (timer) clearTimeout(timer);
       activeTurn = null;
+      await instance.dispose().catch(() => {});
     }
 
     const answer = finalReply?.text || streamed;
@@ -221,9 +210,5 @@ export async function runAgentReadOnly(prompt) {
 }
 
 export async function closeAgentRuntime() {
-  if (session) {
-    session.dispose();
-    session = undefined;
-    startPromise = undefined;
-  }
+  // Each request owns and disposes its session. This hook remains for shutdown compatibility.
 }
