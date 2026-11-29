@@ -212,7 +212,7 @@ export async function runAgentReadOnly(prompt) {
   const current = turnQueue.then(run, run);
   current.then(
     () => console.info("[agent-call] " + JSON.stringify({ event: "agent_call_completed", request_id: callId, provider: "gemini", model: loggedModel, status: "success", duration_ms: Date.now() - callStartedAt, completed_at: new Date().toISOString() })),
-    error => console.error("[agent-call] " + JSON.stringify({ event: "agent_call_completed", request_id: callId, provider: "gemini", model: loggedModel, status: "error", duration_ms: Date.now() - callStartedAt, completed_at: new Date().toISOString(), error: String(error?.message || error).slice(0, 300) }))
+    error => console.error("[agent-call] " + JSON.stringify({ event: "agent_call_completed", request_id: callId, provider: "gemini", model: loggedModel, status: "error", duration_ms: Date.now() - callStartedAt, completed_at: new Date().toISOString(), error_category: String(error?.message || error).includes("limite de tempo") ? "timeout" : "agent_execution_failed" }))
   );
   turnQueue = current.then(() => undefined, () => undefined);
   return current;
